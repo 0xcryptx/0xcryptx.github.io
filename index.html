@@ -1586,7 +1586,46 @@
             top: 0;
             bottom: 0;
             width: 2px;
+            /* Solid up to the previous (completed) education, faint track after it */
+            background: linear-gradient(to bottom,
+                #007bff 0, #007bff var(--edu-start, 22%),
+                rgba(0, 123, 255, 0.18) var(--edu-start, 22%));
+        }
+
+        /* Progress fill: draws down to the end, slowly fades out, then draws down again */
+        .education-content::after {
+            content: '';
+            position: absolute;
+            left: 30px;
+            top: var(--edu-start, 22%);
+            bottom: 0;
+            width: 2px;
             background: linear-gradient(to bottom, #007bff, #0056b3);
+            transform-origin: top;
+        }
+
+        /* Line and current-degree dot run on one shared 4.5s cycle. JS adds
+           .edu-animate to start both together and generates edu-dot-sync so
+           the dot lights up exactly when the line reaches it. */
+        .education-content.edu-animate::after {
+            animation: edu-progress 4.5s infinite;
+        }
+
+        .education-content.edu-animate .education-item.ongoing::before {
+            animation: edu-dot-sync 4.5s infinite;
+        }
+
+        @keyframes edu-progress {
+            0%   { transform: scaleY(0); opacity: 1; animation-timing-function: linear; }
+            45%  { transform: scaleY(1); opacity: 1; }
+            60%  { transform: scaleY(1); opacity: 1; animation-timing-function: ease-in-out; }
+            95%  { transform: scaleY(1); opacity: 0; }
+            100% { transform: scaleY(0); opacity: 0; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .education-content.edu-animate::after,
+            .education-content.edu-animate .education-item.ongoing::before { animation: none; }
         }
 
         .education-item {
@@ -2468,7 +2507,8 @@
                 padding: 2rem 0;
             }
 
-            .education-content::before {
+            .education-content::before,
+            .education-content::after {
                 left: 20px;
             }
 
@@ -4645,5 +4685,46 @@
     </script>
 
 
+    <script>
+        // Start the education progress line at the previous (completed) education's dot
+        (function () {
+            const timeline = document.querySelector('.education-content');
+            const items = timeline && timeline.querySelectorAll('.education-item.completed');
+            if (!items || !items.length) return;
+            const last = items[items.length - 1];
+            const current = timeline.querySelector('.education-item.ongoing');
+            const syncStyle = document.createElement('style');
+            document.head.appendChild(syncStyle);
+            const center = (el) => el.offsetTop + el.offsetHeight / 2;
+            const place = () => {
+                const start = center(last);
+                timeline.style.setProperty('--edu-start', start + 'px');
+                if (!current) return;
+                // The line grows linearly over 0–45% of the cycle, so it reaches
+                // the current dot at 45% × (distance to dot / line length).
+                const f = (center(current) - start) / (timeline.clientHeight - start);
+                const hit = Math.min(45, Math.max(0, 45 * f));
+                const r = (n) => n.toFixed(2) + '%';
+                // Dim until the line reaches it, then solid and slightly larger;
+                // shrinks back to normal before the line starts fading, then
+                // fades out together with the line. translateY(-50%) keeps it centred.
+                // One smooth pop: grow then shrink straight back, no hold.
+                const big = Math.min(49, hit + 11);   // ~0.5s to grow
+                const back = Math.min(60, hit + 22);  // ~0.5s to shrink
+                const ease = 'animation-timing-function: ease-in-out;';
+                syncStyle.textContent = `@keyframes edu-dot-sync {
+                    0%, ${r(Math.max(0, hit - 1))} { opacity: 0.3; transform: translateY(-50%) scale(1); }
+                    ${r(hit)} { opacity: 1; transform: translateY(-50%) scale(1); ${ease} }
+                    ${r(big)} { opacity: 1; transform: translateY(-50%) scale(1.35); ${ease} }
+                    ${r(back)}, 60% { opacity: 1; transform: translateY(-50%) scale(1); }
+                    95%, 100% { opacity: 0.3; transform: translateY(-50%) scale(1); }
+                }`;
+            };
+            place();
+            timeline.classList.add('edu-animate');
+            window.addEventListener('resize', place);
+            window.addEventListener('load', place);
+        })();
+    </script>
 </body>
 </html> 
